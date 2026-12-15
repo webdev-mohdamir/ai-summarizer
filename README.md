@@ -1,36 +1,90 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Page Summarizer
 
-## Getting Started
+Paste a webpage URL and get a short AI-generated summary with key points.
+Built with Next.js, Tailwind CSS and the Groq API.
 
-First, run the development server:
+## Tech stack
+
+- Next.js (App Router, TypeScript): frontend and backend in one app
+- Tailwind CSS: styling
+- `cheerio`: HTML scraping
+- Groq API (`openai/gpt-oss-20b`, free tier): summarization
+
+## Prerequisites
+
+- Node.js 18.18 or newer
+- A free Groq API key from https://console.groq.com/keys
+
+## Run locally
+
+The frontend and backend are the same Next.js app, so one command runs both.
+
+```bash
+git clone https://github.com/webdev-mohdamir/ai-summarizer
+cd ai-summarizer
+npm install
+cp .env.example .env.local
+```
+
+Open `.env.local` (in the **project root**, next to `package.json`) and add your key:
+
+```
+GROQ_API_KEY=your_key_here
+```
+
+Then start the app:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. The frontend is served there and the API is at `http://localhost:3000/api/summarize`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment variables
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable | Required | Description |
+|---|---|---|
+| `GROQ_API_KEY` | Yes | Groq API key. Read server-side only, never sent to the browser. |
+| `GROQ_MODEL` | No | Groq model ID. Defaults to `openai/gpt-oss-20b`. |
 
-## Learn More
+## API
 
-To learn more about Next.js, take a look at the following resources:
+`POST /api/summarize`
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Request:
+```json
+{ "url": "https://example.com" }
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Success (`200`):
+```json
+{ "title": "Page title", "summary": "…", "sourceUrl": "https://example.com" }
+```
 
-## Deploy on Vercel
+Errors return `{ "error": "message" }`:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Status | Cause |
+|---|---|
+| 400 | Invalid or blocked URL |
+| 422 | Page fetched but no readable text found |
+| 502 | Site unreachable, non-HTML, or non-2xx response |
+| 504 | Site took too long (8s timeout) |
+| 500 | AI service failure or missing API key |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## How it works
+
+1. Validates the URL (http/https only, blocks localhost and private IP ranges, re-checked on every redirect).
+2. Fetches the page with an 8s timeout and a 2 MB size cap.
+3. Extracts text from `<article>`, `<main>` or `<body>`, stripping scripts, nav, footer and similar.
+4. Truncates to 12,000 characters and sends it to Groq for a summary.
+
+## Limitations
+
+- Pages that need JavaScript to render are not supported.
+- Very long pages are truncated to 12,000 characters.
+- Sites with bot protection may block the request.
+
+## Deployment
+
+Deployed on Vercel. Import the GitHub repo, add `GROQ_API_KEY` under
+Project Settings → Environment Variables, and deploy.
